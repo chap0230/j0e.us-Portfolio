@@ -1,0 +1,41 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rootDir": ".",
+    "outDir": "dist",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "noEmit": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": false,
+    "paths": {
+      "@/types": ["./src/types/index.ts"],
+      "@/lib/*": ["./src/lib/*"]
+    }
+  },
+  // Lambda tsconfig: backend code only. All `.tsx` test files (which require
+  // a DOM environment + JSX support) and the DOM-dependent theme property
+  // test are excluded here — they are type-checked under the main `tsconfig.json`.
+  "include": ["src/**/*"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "out",
+    ".next",
+    "infra/cdk.out",
+    "src/**/*.tsx",
+    "src/__tests__/theme.property.test.ts"
+  ]
+}
