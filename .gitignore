@@ -1,0 +1,45 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+out/
+.next/
+infra/cdk.out/
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+**/.DS_Store
+
+# Editor
+.vscode/
+.idea/
+
+# Coverage
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# Tooling caches
+.turbo/
+
+# CDK caches Route 53 lookups here — should not be committed so the
+# dummy-zone fallback works for new clones / CI without AWS credentials.
+cdk.context.json
+
+# Machine-local Claude Code permission allow-list — contains paths and
+# shell-command exemptions specific to the author's local environment.
+.claude/settings.local.json
+
+# Internal spec directory (kept out of the public repo).
+.kiro/

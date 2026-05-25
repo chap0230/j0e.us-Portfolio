@@ -1,0 +1,197 @@
+name: Deploy
+
+# Production deploy workflow — triggered on every push to `main` (typically
+# a squash-merge of a PR that already passed CI).  Implements Requirement
+# 11.6: any failed step halts the workflow and leaves the previously
+# deployed site untouched.
+#
+# Workflow shape (audit B-8, B-9, B-13)
+# -------------------------------------
+# The workflow runs in TWO phases for two reasons:
+#
+#   1. The Next.js static export needs `NEXT_PUBLIC_COGNITO_*`,
+#      `NEXT_PUBLIC_API_BASE_URL`, and `NEXT_PUBLIC_SITE_URL` baked into
+#      the JS bundle at build time.  Those values are CFN outputs of
+#      `<NamePrefix>ApiStack`, which doesn't exist on a fresh account.
+#      So phase 1 deploys the infra (with whatever build artifact happens
+#      to be there — empty, on the very first deploy) just to MATERIALISE
+#      the outputs, and phase 2 reads them and builds + syncs the real
+#      static export.
+#
+#   2. `<Prefix>CicdStack` is excluded from the `cdk deploy` because it owns
+#      the role this workflow runs under.  A faulty change to the role's
+#      trust policy or inline permissions would lock the next deploy out
+#      of the account.  Operators apply CicdStack changes manually with
+#      admin credentials (chicken-and-egg, same as day zero).
+#
+# Authentication: AWS credentials are obtained via OIDC (no long-lived
+# access keys).  The IAM role ARN is provided by repo secret
+# `AWS_DEPLOY_ROLE_ARN`.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Daily rebuild so posts crossing the 24-hour SSG-eligibility
+  # threshold get statically exported automatically (see
+  # `src/lib/post-ssg-eligibility.ts`).  06:17 UTC is the off-peak
+  # window for the GitHub Actions queue and avoids overlapping with
+  # the typical admin-write triggered redeploys earlier in the day.
+  schedule:
+    - cron: '17 6 * * *'
+
+# OIDC requires `id-token: write`.  `contents: read` is needed for checkout.
+permissions:
+  id-token: write
+  contents: read
+
+# Serialize deploys; do NOT cancel in-progress runs because we want the
+# in-flight deploy to finish cleanly rather than be interrupted mid-sync.
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, test, and deploy to AWS
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      # Forks override these via GitHub repo variables.  Placeholder
+      # defaults will not produce a working deploy — set the variables
+      # before pushing to main.  See README #customization.
+      NAME_PREFIX: ${{ vars.NAME_PREFIX || 'example' }}
+      SITE_DOMAIN: ${{ vars.SITE_DOMAIN || 'example.com' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: github-actions-deploy-${{ github.run_id }}
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install infra dependencies
+        working-directory: infra
+        run: npm ci
+
+      - name: Run tests (gate)
+        run: npm run test
+
+      - name: Type-check
+        run: npm run type-check
+
+      # ----------------------------------------------------------------
+      # Phase 1 — deploy infra to materialise CFN outputs.
+      #
+      # On the very first deploy the static export hasn't been built yet,
+      # so the s3 sync at the end is a no-op for the infra deploy itself
+      # (the SiteBucket comes up empty).  Phase 2 below then builds the
+      # static export with the right env vars and syncs the real content.
+      #
+      # `--exclude <Prefix>CicdStack` (audit B-8): the deploy role lives in
+      # CicdStack; we don't let CI mutate it.  Operators redeploy that
+      # stack manually with admin credentials.
+      # ----------------------------------------------------------------
+      - name: Deploy CDK stacks (excluding CicdStack)
+        run: |
+          set -euo pipefail
+          STACK_PREFIX="$(echo "${NAME_PREFIX:0:1}" | tr '[:lower:]' '[:upper:]')${NAME_PREFIX:1}"
+          # Naming the three stacks explicitly tells CDK exactly what to
+          # deploy and intentionally omits `<Prefix>CicdStack` (audit B-8).
+          # Do NOT pass `--all` alongside stack names — CDK rejects the
+          # combination with a misleading "must specify list of Stacks or
+          # --all" error.  Listing stacks alone is sufficient.
+          npm run cdk:deploy -- --require-approval never \
+            "${STACK_PREFIX}StorageStack" \
+            "${STACK_PREFIX}ApiStack" \
+            "${STACK_PREFIX}FrontendStack"
+
+      # ----------------------------------------------------------------
+      # Resolve frontend + api stack outputs.  We need:
+      #   - SiteBucketName + DistributionId for the S3 sync + invalidation
+      #   - UserPoolId + UserPoolClientId for the build-time env vars
+      # ----------------------------------------------------------------
+      - name: Resolve stack outputs
+        id: outputs
+        run: |
+          set -euo pipefail
+          STACK_PREFIX="$(echo "${NAME_PREFIX:0:1}" | tr '[:lower:]' '[:upper:]')${NAME_PREFIX:1}"
+          FRONTEND_STACK="${STACK_PREFIX}FrontendStack"
+          API_STACK="${STACK_PREFIX}ApiStack"
+
+          query_output() {
+            local stack="$1" key="$2"
+            aws cloudformation describe-stacks \
+              --stack-name "$stack" \
+              --query "Stacks[0].Outputs[?OutputKey=='$key'].OutputValue" \
+              --output text
+          }
+
+          SITE_BUCKET="$(query_output "$FRONTEND_STACK" SiteBucketName)"
+          DISTRIBUTION_ID="$(query_output "$FRONTEND_STACK" DistributionId)"
+          USER_POOL_ID="$(query_output "$API_STACK" UserPoolId)"
+          USER_POOL_CLIENT_ID="$(query_output "$API_STACK" UserPoolClientId)"
+
+          for var in SITE_BUCKET DISTRIBUTION_ID USER_POOL_ID USER_POOL_CLIENT_ID; do
+            if [ -z "${!var}" ] || [ "${!var}" = "None" ]; then
+              echo "::error::CloudFormation output for $var was empty — check that the upstream stack succeeded."
+              exit 1
+            fi
+          done
+
+          echo "site_bucket=${SITE_BUCKET}"             >> "${GITHUB_OUTPUT}"
+          echo "distribution_id=${DISTRIBUTION_ID}"     >> "${GITHUB_OUTPUT}"
+          echo "user_pool_id=${USER_POOL_ID}"           >> "${GITHUB_OUTPUT}"
+          echo "user_pool_client_id=${USER_POOL_CLIENT_ID}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved site bucket:        ${SITE_BUCKET}"
+          echo "Resolved distribution ID:    ${DISTRIBUTION_ID}"
+          echo "Resolved Cognito pool:       ${USER_POOL_ID}"
+          echo "Resolved Cognito client:     ${USER_POOL_CLIENT_ID}"
+
+      # ----------------------------------------------------------------
+      # Phase 2 — build the Next.js static export with the resolved env
+      # vars baked in (audit B-9, B-13).
+      # ----------------------------------------------------------------
+      - name: Build Next.js static export
+        env:
+          # Absolute URL so the build-time `fetch` in `generateStaticParams`
+          # (blog [slug], series [slug]) can reach the deployed API.  A
+          # relative `/api` works in the browser but Node's fetch needs a
+          # base URL — without one the build silently falls back to the
+          # `__offline_placeholder` slug and never enumerates real posts.
+          NEXT_PUBLIC_API_BASE_URL: https://${{ env.SITE_DOMAIN }}/api
+          NEXT_PUBLIC_SITE_URL: https://${{ env.SITE_DOMAIN }}
+          NEXT_PUBLIC_COGNITO_USER_POOL_ID: ${{ steps.outputs.outputs.user_pool_id }}
+          NEXT_PUBLIC_COGNITO_CLIENT_ID: ${{ steps.outputs.outputs.user_pool_client_id }}
+        run: npm run next:build
+
+      - name: Sync static export to S3
+        run: |
+          set -euo pipefail
+          aws s3 sync out/ "s3://${SITE_BUCKET}/" --delete
+        env:
+          SITE_BUCKET: ${{ steps.outputs.outputs.site_bucket }}
+
+      - name: Invalidate CloudFront cache
+        run: |
+          set -euo pipefail
+          aws cloudfront create-invalidation \
+            --distribution-id "${DISTRIBUTION_ID}" \
+            --paths "/*"
+        env:
+          DISTRIBUTION_ID: ${{ steps.outputs.outputs.distribution_id }}

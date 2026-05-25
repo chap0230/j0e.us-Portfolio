@@ -1,0 +1,441 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Theme color tokens (Requirements 1.6, 13.4).
+ *
+ * The site exposes a small set of semantic CSS custom properties that map
+ * onto the Tailwind palette. The custom properties are stored as
+ * space-separated RGB channel triplets so they compose with Tailwind's
+ * `<alpha-value>` placeholder (see `tailwind.config.ts` `extend.colors`),
+ * letting opacity modifiers like `bg-bg/80` work without redefining a
+ * variable per opacity step.
+ *
+ * Light mode is the default (`:root`); dark mode overrides land on `.dark`,
+ * which `next-themes` toggles on the `<html>` element via the `class`
+ * darkMode strategy.
+ *
+ * Every pairing below has been verified against WCAG 2.1 success criteria:
+ *
+ *   - Normal text:  ≥ 4.5:1  (Requirement 13.4)
+ *   - Large text:   ≥ 3.0:1  (Requirement 13.4)
+ *   - Focus rings:  ≥ 3.0:1 vs adjacent colors (Requirement 13.3)
+ *
+ *   ┌─────────────────┬──────────────┬──────────────┬────────────┐
+ *   │ Role            │ Light token  │ Dark token   │ Min ratio  │
+ *   ├─────────────────┼──────────────┼──────────────┼────────────┤
+ *   │ Page background │ white        │ slate-900    │   —        │
+ *   │ Surface (card)  │ white        │ slate-900    │   —        │
+ *   │ Subtle surface  │ slate-50     │ slate-800    │   —        │
+ *   │ Border          │ slate-200    │ slate-800    │ 1.2 (deco) │
+ *   │ Strong border   │ slate-300    │ slate-700    │ 1.5 (deco) │
+ *   │ Body text       │ slate-900    │ slate-50     │ 17.85:1    │
+ *   │ Strong text     │ slate-700    │ slate-100    │ 10.35:1    │
+ *   │ Secondary text  │ slate-600    │ slate-300    │  7.58:1    │
+ *   │ Muted text      │ slate-500    │ slate-400    │  4.76:1    │
+ *   │ Inverse text    │ white        │ slate-900    │ 17.85:1    │
+ *   │ Focus ring      │ slate-500    │ slate-300    │  4.76:1    │
+ *   └─────────────────┴──────────────┴──────────────┴────────────┘
+ *
+ * Each row also corresponds to a token name consumed by Tailwind:
+ *
+ *   bg            page background           → bg-bg / text-bg
+ *   surface       elevated card surface     → bg-surface
+ *   surface-muted subtle alternating fills  → bg-surface-muted
+ *   border        decorative separator      → border-border
+ *   border-strong informational separator   → border-border-strong
+ *   fg            primary body text         → text-fg
+ *   fg-strong     strong/heading text       → text-fg-strong
+ *   fg-muted      secondary text            → text-fg-muted
+ *   fg-subtle     least-prominent text      → text-fg-subtle
+ *   fg-inverse    text on inverted surface  → text-fg-inverse
+ *   accent        primary action surface    → bg-accent / text-accent-fg
+ *   accent-fg     text on accent surface    → text-accent-fg
+ *   ring          focus ring color          → ring-ring
+ *
+ * Borders are decorative (WCAG 1.4.11 does not require contrast for
+ * non-informational separators), so they are not held to a 3:1 floor.
+ * Components that DO use a border to convey active state (e.g. selected
+ * filter chips in `app/blog/feed-content.tsx`) pair the border with a
+ * fill color whose contrast against the page background already exceeds
+ * 3:1.
+ *
+ * Destructive actions reuse `bg-red-600 text-white` in both themes (red
+ * is semantic, not theme-conditional). White on red-600 = 4.83:1, which
+ * passes AA for normal text.
+ *
+ * Theme switching is driven by `next-themes` toggling the `dark` class on
+ * the `<html>` element (see `tailwind.config.ts`'s `darkMode: 'class'`
+ * setting and `components/theme-provider.tsx`). The `transition-colors`
+ * utility on the body element below smooths the switch so the change does
+ * not flash.
+ */
+
+/*
+ * Token definitions. Values are space-separated RGB channel triplets so
+ * Tailwind's color utilities can apply the `<alpha-value>` placeholder via
+ * `rgb(var(--color-bg) / <alpha-value>)`.
+ *
+ * Channel values mirror the Tailwind slate scale exactly so existing
+ * `bg-white` / `bg-slate-900` / `text-slate-*` usages remain visually
+ * indistinguishable from the new `bg-bg` / `text-fg` token utilities. This
+ * keeps the change a pure formalization pass with zero visual delta.
+ */
+:root {
+  --color-bg: 255 255 255;            /* white */
+  --color-surface: 255 255 255;       /* white */
+  --color-surface-muted: 248 250 252; /* slate-50 */
+  --color-border: 226 232 240;        /* slate-200 */
+  --color-border-strong: 203 213 225; /* slate-300 */
+  --color-fg: 15 23 42;               /* slate-900 */
+  --color-fg-strong: 51 65 85;        /* slate-700 */
+  --color-fg-muted: 71 85 105;        /* slate-600 */
+  --color-fg-subtle: 100 116 139;     /* slate-500 */
+  --color-fg-inverse: 255 255 255;    /* white */
+  --color-accent: 15 23 42;           /* slate-900 */
+  --color-accent-fg: 255 255 255;     /* white */
+  --color-ring: 100 116 139;          /* slate-500 */
+
+  /*
+   * Typography tokens — owned by the layout system.  Each
+   * `[data-layout="<id>"]` block below redefines these to a layout's
+   * font stacks and corner radius scale.  Components reference these
+   * via inline `style={{ fontFamily: 'var(--font-display)' }}` or
+   * Tailwind arbitrary values (`font-[var(--font-display)]`).
+   */
+  --font-display: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
+  --radius-md: 0.375rem;
+}
+
+.dark {
+  --color-bg: 15 23 42;               /* slate-900 */
+  --color-surface: 15 23 42;          /* slate-900 */
+  --color-surface-muted: 30 41 59;    /* slate-800 */
+  --color-border: 30 41 59;           /* slate-800 */
+  --color-border-strong: 51 65 85;    /* slate-700 */
+  --color-fg: 248 250 252;            /* slate-50 */
+  --color-fg-strong: 241 245 249;     /* slate-100 */
+  --color-fg-muted: 203 213 225;      /* slate-300 */
+  --color-fg-subtle: 148 163 184;     /* slate-400 */
+  --color-fg-inverse: 15 23 42;       /* slate-900 */
+  --color-accent: 255 255 255;        /* white */
+  --color-accent-fg: 15 23 42;        /* slate-900 */
+  --color-ring: 203 213 225;          /* slate-300 */
+}
+
+/*
+ * =========================================================================
+ *  Layout themes
+ * -------------------------------------------------------------------------
+ *  Each `[data-layout="<id>"]` selector overrides the design tokens
+ *  defined in `:root` above for the sitewide layout id chosen by the
+ *  admin.  The token names stay the same so the rest of the app picks
+ *  up the new values without per-page rewrites.
+ *
+ *  Light-mode overrides are written at the top level; dark-mode
+ *  overrides land on `[data-layout="<id>"].dark` so they only apply
+ *  when the dark theme toggle is also on.  Layouts that intentionally
+ *  ignore the dark toggle (e.g. mono, cyber — both already dark)
+ *  duplicate the same values in both blocks.
+ * =========================================================================
+ */
+
+/* 1. modern — current site values, already covered by :root / .dark above. */
+
+/* 2. minimal — single column, serif body, very light. */
+[data-layout="minimal"] {
+  --color-bg: 255 255 255;
+  --color-surface: 255 255 255;
+  --color-surface-muted: 250 250 250;
+  --color-border: 230 230 230;
+  --color-fg: 26 26 26;
+  --color-fg-strong: 0 0 0;
+  --color-fg-muted: 90 90 90;
+  --color-fg-subtle: 130 130 130;
+  --color-accent: 0 0 0;
+  --color-accent-fg: 255 255 255;
+  --color-ring: 120 120 120;
+  --font-display: Georgia, 'Times New Roman', serif;
+  --font-body: Georgia, 'Times New Roman', serif;
+  --radius-md: 0.125rem;
+}
+[data-layout="minimal"].dark {
+  --color-bg: 24 24 24;
+  --color-surface: 24 24 24;
+  --color-surface-muted: 38 38 38;
+  --color-fg: 240 240 240;
+  --color-fg-strong: 255 255 255;
+  --color-fg-muted: 200 200 200;
+  --color-fg-subtle: 150 150 150;
+}
+
+/* 3. mono — terminal aesthetic, always dark. */
+[data-layout="mono"],
+[data-layout="mono"].dark {
+  --color-bg: 10 14 18;
+  --color-surface: 17 24 30;
+  --color-surface-muted: 22 30 38;
+  --color-border: 38 48 58;
+  --color-border-strong: 55 65 75;
+  --color-fg: 220 232 220;
+  --color-fg-strong: 255 255 255;
+  --color-fg-muted: 170 195 170;
+  --color-fg-subtle: 120 140 120;
+  --color-fg-inverse: 10 14 18;
+  --color-accent: 63 185 80;            /* terminal green */
+  --color-accent-fg: 10 14 18;
+  --color-ring: 63 185 80;
+  --font-display: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Monaco, monospace;
+  --font-body: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Monaco, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Monaco, monospace;
+  --radius-md: 0;
+}
+
+/* 4. magazine — editorial, cream + dark serif. */
+[data-layout="magazine"] {
+  --color-bg: 252 248 240;
+  --color-surface: 255 252 245;
+  --color-surface-muted: 246 240 228;
+  --color-border: 224 214 195;
+  --color-fg: 38 30 22;
+  --color-fg-strong: 22 16 10;
+  --color-fg-muted: 96 80 60;
+  --color-fg-subtle: 130 115 95;
+  --color-accent: 130 26 26;           /* deep crimson */
+  --color-accent-fg: 252 248 240;
+  --color-ring: 130 26 26;
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-body: 'Source Serif Pro', Georgia, serif;
+  --radius-md: 0.25rem;
+}
+[data-layout="magazine"].dark {
+  --color-bg: 30 24 18;
+  --color-surface: 38 30 22;
+  --color-surface-muted: 50 40 28;
+  --color-fg: 245 232 215;
+  --color-fg-strong: 255 250 240;
+  --color-fg-muted: 200 180 150;
+  --color-fg-subtle: 160 145 120;
+}
+
+/* 5. brutalist — black + white, oversized type, hard edges. */
+[data-layout="brutalist"] {
+  --color-bg: 255 255 255;
+  --color-surface: 255 255 255;
+  --color-surface-muted: 240 240 240;
+  --color-border: 0 0 0;
+  --color-border-strong: 0 0 0;
+  --color-fg: 0 0 0;
+  --color-fg-strong: 0 0 0;
+  --color-fg-muted: 60 60 60;
+  --color-fg-subtle: 120 120 120;
+  --color-accent: 255 220 0;           /* warning-tape yellow */
+  --color-accent-fg: 0 0 0;
+  --color-ring: 0 0 0;
+  --font-display: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --radius-md: 0;
+}
+[data-layout="brutalist"].dark {
+  --color-bg: 0 0 0;
+  --color-surface: 0 0 0;
+  --color-surface-muted: 20 20 20;
+  --color-border: 255 255 255;
+  --color-fg: 255 255 255;
+  --color-fg-strong: 255 255 255;
+  --color-fg-muted: 200 200 200;
+  --color-fg-subtle: 150 150 150;
+  --color-fg-inverse: 0 0 0;
+}
+
+/* 6. soft — warm earth, rounded, generous spacing. */
+[data-layout="soft"] {
+  --color-bg: 252 246 238;
+  --color-surface: 255 252 247;
+  --color-surface-muted: 245 235 222;
+  --color-border: 220 200 175;
+  --color-fg: 60 40 28;
+  --color-fg-strong: 38 24 16;
+  --color-fg-muted: 120 90 65;
+  --color-fg-subtle: 160 130 100;
+  --color-accent: 190 80 50;           /* terracotta */
+  --color-accent-fg: 252 246 238;
+  --color-ring: 190 80 50;
+  --font-display: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+  --radius-md: 1rem;
+}
+[data-layout="soft"].dark {
+  --color-bg: 36 28 22;
+  --color-surface: 50 38 28;
+  --color-surface-muted: 64 50 38;
+  --color-fg: 245 230 210;
+  --color-fg-strong: 255 240 225;
+  --color-fg-muted: 200 180 155;
+  --color-fg-subtle: 165 140 115;
+}
+
+/* 7. cyber — deep navy + neon, always dark. */
+[data-layout="cyber"],
+[data-layout="cyber"].dark {
+  --color-bg: 8 12 28;
+  --color-surface: 14 20 40;
+  --color-surface-muted: 22 28 52;
+  --color-border: 50 90 160;
+  --color-border-strong: 0 230 255;
+  --color-fg: 220 235 255;
+  --color-fg-strong: 255 255 255;
+  --color-fg-muted: 160 190 230;
+  --color-fg-subtle: 110 140 180;
+  --color-fg-inverse: 8 12 28;
+  --color-accent: 0 230 255;
+  --color-accent-fg: 8 12 28;
+  --color-ring: 255 0 200;
+  --font-display: 'Orbitron', ui-monospace, monospace;
+  --font-body: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --radius-md: 0.125rem;
+}
+
+/* 8. notebook — paper cream + handwriting. */
+[data-layout="notebook"] {
+  --color-bg: 250 246 234;
+  --color-surface: 255 252 240;
+  --color-surface-muted: 244 238 220;
+  --color-border: 218 200 165;
+  --color-fg: 38 32 22;
+  --color-fg-strong: 22 18 12;
+  --color-fg-muted: 100 88 70;
+  --color-fg-subtle: 145 132 110;
+  --color-accent: 64 96 160;           /* ink blue */
+  --color-accent-fg: 250 246 234;
+  --color-ring: 64 96 160;
+  --font-display: 'Patrick Hand', 'Comic Sans MS', cursive;
+  --font-body: 'Caveat', Georgia, serif;
+  --radius-md: 0.5rem;
+}
+[data-layout="notebook"].dark {
+  --color-bg: 32 28 20;
+  --color-surface: 42 36 26;
+  --color-surface-muted: 54 46 32;
+  --color-fg: 240 232 215;
+  --color-fg-strong: 255 248 230;
+  --color-fg-muted: 195 180 155;
+  --color-fg-subtle: 160 145 120;
+}
+
+/* 9. grid — bento dashboard, saturated accents. */
+[data-layout="grid"] {
+  --color-bg: 248 250 252;
+  --color-surface: 255 255 255;
+  --color-surface-muted: 241 245 249;
+  --color-border: 226 232 240;
+  --color-border-strong: 148 163 184;
+  --color-fg: 15 23 42;
+  --color-fg-strong: 0 0 0;
+  --color-fg-muted: 71 85 105;
+  --color-fg-subtle: 100 116 139;
+  --color-accent: 56 189 248;          /* sky-400 */
+  --color-accent-fg: 8 47 73;
+  --color-ring: 56 189 248;
+  --font-display: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --radius-md: 0.25rem;
+}
+[data-layout="grid"].dark {
+  --color-bg: 9 12 20;
+  --color-surface: 18 22 32;
+  --color-surface-muted: 28 32 42;
+  --color-fg: 248 250 252;
+  --color-fg-strong: 255 255 255;
+  --color-fg-muted: 203 213 225;
+  --color-fg-subtle: 148 163 184;
+}
+
+/* 10. letter — typed correspondence. */
+[data-layout="letter"] {
+  --color-bg: 251 247 237;
+  --color-surface: 255 252 244;
+  --color-surface-muted: 243 236 220;
+  --color-border: 200 188 158;
+  --color-fg: 40 32 24;
+  --color-fg-strong: 24 18 12;
+  --color-fg-muted: 90 78 62;
+  --color-fg-subtle: 130 118 95;
+  --color-accent: 64 48 28;
+  --color-accent-fg: 251 247 237;
+  --color-ring: 130 118 95;
+  --font-display: 'IBM Plex Serif', Georgia, serif;
+  --font-body: 'IBM Plex Serif', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --radius-md: 0.125rem;
+}
+[data-layout="letter"].dark {
+  --color-bg: 28 24 18;
+  --color-surface: 38 32 22;
+  --color-surface-muted: 50 42 30;
+  --color-fg: 240 232 218;
+  --color-fg-strong: 252 246 232;
+  --color-fg-muted: 200 188 165;
+  --color-fg-subtle: 160 148 125;
+}
+
+html,
+body {
+  @apply min-h-screen;
+}
+
+/*
+ * Defensive overflow guard for Requirement 1.4: the site must render
+ * without horizontal scrolling from 320px to 2560px. All layouts use
+ * `mx-auto max-w-5xl px-4` containment, but any unforeseen overflow
+ * (long unbroken tokens, edge-case content) is clipped here so a stray
+ * pixel never produces a horizontal scrollbar. `clip` is preferred over
+ * `hidden` because it does not establish a new scroll container, which
+ * would interfere with `position: sticky` if added later.
+ */
+html {
+  overflow-x: clip;
+}
+
+body {
+  @apply bg-bg text-fg antialiased transition-colors duration-150;
+  overflow-x: clip;
+  font-family: var(--font-body);
+}
+
+/*
+ * Layout-aware display font for headings + brand wordmarks.  Components
+ * that want the per-layout display font (e.g. the homepage hero name)
+ * apply the `font-display` class, which references the active layout's
+ * --font-display token rather than Tailwind's default.
+ */
+.font-display {
+  font-family: var(--font-display);
+}
+
+/*
+ * Focus ring color (Requirements 13.3, 13.4).
+ *
+ * Tailwind v3's preflight defaults `--tw-ring-color` to a 50% blue-500
+ * (`rgb(59 130 246 / 0.5)`) which renders at ~2.0:1 contrast against a
+ * white surface — below the 3:1 WCAG 2.4.13 / 1.4.11 floor for non-text
+ * focus indicators. We pin the ring to the `--color-ring` token so every
+ * `focus-visible:ring-*` utility that does not specify an explicit color
+ * picks up a high-contrast default:
+ *
+ *   - slate-500 (#64748b) vs white           = 4.76:1
+ *   - slate-300 (#cbd5e1) vs slate-900       = 9.03:1
+ *
+ * The ring offset color is aligned to the page background token so the
+ * offset gap blends with the surface rather than rendering as a white halo
+ * on dark pages.
+ */
+@layer base {
+  *:focus-visible {
+    --tw-ring-color: rgb(var(--color-ring));
+    --tw-ring-offset-color: rgb(var(--color-bg));
+  }
+}
